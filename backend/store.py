@@ -104,6 +104,10 @@ CREATE TABLE IF NOT EXISTS press_shifts (
   batched INTEGER NOT NULL DEFAULT 0,
   batch_token TEXT DEFAULT '',
   batched_at TEXT DEFAULT '',
+  stamped INTEGER NOT NULL DEFAULT 0,
+  stamp_token TEXT DEFAULT '',
+  stamped_at TEXT DEFAULT '',
+  stamp_operator TEXT DEFAULT '',
   brick_count INTEGER NOT NULL DEFAULT 0,
   feed_tons REAL NOT NULL DEFAULT 0,
   status TEXT NOT NULL DEFAULT '进行中',
@@ -121,6 +125,17 @@ CREATE TABLE IF NOT EXISTS shift_rack_links (
 );
 
 CREATE TABLE IF NOT EXISTS calorific_samples (
+  id INTEGER PRIMARY KEY,
+  shift_id INTEGER NOT NULL REFERENCES press_shifts(id),
+  seq INTEGER NOT NULL,
+  mj_per_kg REAL NOT NULL,
+  moisture_pct REAL NOT NULL,
+  source TEXT NOT NULL DEFAULT '手工',
+  captured_at TEXT NOT NULL,
+  UNIQUE(shift_id, seq)
+);
+
+CREATE TABLE IF NOT EXISTS mj_draft_samples (
   id INTEGER PRIMARY KEY,
   shift_id INTEGER NOT NULL REFERENCES press_shifts(id),
   seq INTEGER NOT NULL,
@@ -252,6 +267,16 @@ def write_journal(
 
 def init_schema(conn: sqlite3.Connection) -> None:
     conn.executescript(DDL)
+    # 增量列：老库补 stamp 三列，保证升级后盖章状态可落库。
+    cols = {r[1] for r in conn.execute("PRAGMA table_info(press_shifts)").fetchall()}
+    for name, decl in (
+        ("stamped", "INTEGER NOT NULL DEFAULT 0"),
+        ("stamp_token", "TEXT DEFAULT ''"),
+        ("stamped_at", "TEXT DEFAULT ''"),
+        ("stamp_operator", "TEXT DEFAULT ''"),
+    ):
+        if name not in cols:
+            conn.execute(f"ALTER TABLE press_shifts ADD COLUMN {name} {decl}")
     conn.commit()
 
 

@@ -349,6 +349,7 @@ def api_shift(shift_id: int, authorization: str | None = Header(default=None)):
     row = dict(row)
     row["links"] = press_batch_flow.shift_links(db(), shift_id)
     row["samples"] = calorific_flow.list_samples(db(), shift_id)
+    row["draft_samples"] = calorific_flow.list_draft_samples(db(), shift_id)
     return row
 
 
@@ -405,6 +406,30 @@ class CertBody(BaseModel):
 def api_certs(authorization: str | None = Header(default=None)):
     actor_from(authorization)
     return calorific_flow.list_certs(db())
+
+
+@app.get("/api/shifts/{shift_id}/mj")
+def api_shift_mj(shift_id: int, authorization: str | None = Header(default=None)):
+    actor_from(authorization)
+    try:
+        return calorific_flow.draft_view(db(), shift_id)
+    except Exception as e:
+        raise map_err(e) from e
+
+
+@app.get("/api/shifts/{shift_id}/drafts")
+def api_shift_drafts(shift_id: int, authorization: str | None = Header(default=None)):
+    actor_from(authorization)
+    return calorific_flow.list_draft_samples(db(), shift_id)
+
+
+@app.post("/api/shifts/{shift_id}/stamp")
+def api_stamp_shift(shift_id: int, authorization: str | None = Header(default=None)):
+    user = actor_from(authorization, write=True)
+    try:
+        return calorific_flow.stamp_shift(db(), shift_id, user["login_name"])
+    except Exception as e:
+        raise map_err(e) from e
 
 
 @app.post("/api/cal-samples")

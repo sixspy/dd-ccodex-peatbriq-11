@@ -109,6 +109,8 @@ def record_bricks(conn, shift_id: int, brick_count: int, actor: str) -> dict:
         raise LookupError("机次不存在")
     if shift.get("batched"):
         raise PolicyError("已结批机次禁止改砖数")
+    if shift.get("stamped"):
+        raise PolicyError("已盖章机次禁止改砖数")
     if brick_count < int(shift.get("brick_count") or 0):
         raise PolicyError("砖数只能累加")
     conn.execute(

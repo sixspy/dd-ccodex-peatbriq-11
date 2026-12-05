@@ -289,11 +289,16 @@
             label: "结批",
             fmt: (r) => (r.batched ? `<span class="badge ok">${r.batch_token}</span>` : "进行中"),
           },
+          {
+            key: "stamped",
+            label: "合格章",
+            fmt: (r) => (r.stamped ? `<span class="badge ok">已盖</span>` : "未盖"),
+          },
         ])}
       </div>`;
     const ops = document.getElementById("shift-ops");
     shifts
-      .filter((s) => !s.batched)
+      .filter((s) => !s.batched && !s.stamped)
       .forEach((s) => {
         const wrap = el("div", "inline");
         const inp = el("input");
@@ -344,17 +349,52 @@
   async function renderCalorific() {
     const shifts = await API.get("/api/shifts");
     const certs = await API.get("/api/certs");
-    const open = shifts.filter((s) => s.batched || true);
+    const open = shifts;
+    const batchable = shifts.filter((s) => s.batched && !s.stamped);
+    const blindMjs = await Promise.all(
+      open.map(async (s) => {
+        const v = await API.get(`/api/shifts/${s.id}/mj`);
+        return { id: s.id, ...v };
+      })
+    );
+    const mjById = Object.fromEntries(blindMjs.map((m) => [m.id, m]));
     main.innerHTML = `
       <div class="card">
-        <h2>热值采样</h2>
+        <h2>热值采样 · 兆焦栏</h2>
         <form class="inline" id="form-sample">
           <label>机次<select name="shift_id">${open.map((s) => `<option value="${s.id}">${s.shift_code}</option>`).join("")}</select></label>
           <label>绑水%<input name="moisture_pct" type="number" step="0.1" value="22" required /></label>
           <label>手工 MJ/kg<input name="mj_per_kg" type="number" step="0.01" /></label>
           <label><input name="use_stub" type="checkbox" checked /> 热量计空桩</label>
-          <button type="submit">记样</button>
+          <button type="submit">预填兆焦袋</button>
         </form>
+        <p class="muted">未盖合格章：兆焦只进草稿袋，正式栏只读空。盖章前正式兆焦栏拒绝任何预填。</p>
+      </div>
+      <div class="card">
+        <h2>合格章</h2>
+        <p class="muted">结批后须盖合格章，草稿兆焦袋才原子灌入正式兆焦栏。未盖章禁出正式证。</p>
+        <div id="stamp-ops"></div>
+      </div>
+      <div class="card">
+        <h2>兆焦栏状态</h2>
+        ${tableFrom(blindMjs, [
+          { key: "shift_id", label: "机次" },
+          {
+            key: "stamped",
+            label: "合格章",
+            fmt: (r) =>
+              r.stamped
+                ? `<span class="badge ok">已盖 ${r.stamp_token}</span>`
+                : `<span class="badge warn">未盖</span>`,
+          },
+          {
+            key: "formal_mj_per_kg",
+            label: "正式兆焦",
+            fmt: (r) => (r.formal_mj_per_kg == null ? "—（只读空）" : r.formal_mj_per_kg),
+          },
+          { key: "formal_sample_count", label: "正式样数" },
+          { key: "draft_count", label: "草稿袋" },
+        ])}
       </div>
       <div class="card">
         <h2>出热值证</h2>
@@ -364,7 +404,7 @@
           <label><input name="as_shadow" type="checkbox" /> 影子证</label>
           <button type="submit">出证</button>
         </form>
-        <p class="muted">正式证须机次已结批。影子证不能垛入库或发运。</p>
+        <p class="muted">正式证须机次已结批且已盖合格章。影子证只能试算，不能垛入库或发运。</p>
       </div>
       <div class="card">
         <h2>热值证列表</h2>
@@ -376,6 +416,21 @@
           { key: "status", label: "状态" },
         ])}
       </div>`;
+    const so = document.getElementById("stamp-ops");
+    batchable.forEach((s) => {
+      const b = el("button", "", `盖合格章 ${s.shift_code}`);
+      b.onclick = async () => {
+        try {
+          const res = await API.post(`/api/shifts/${s.id}/stamp`, {});
+          flash(`已盖章，灌入 ${res.promoted_drafts} 条草稿兆焦`, "ok");
+          renderCalorific();
+        } catch (e) {
+          flash(e.message, "err");
+        }
+      };
+      so.appendChild(b);
+    });
+    if (!batchable.length) so.appendChild(el("p", "muted", "暂无可盖章机次（须已结批、未盖章）。"));
     document.getElementById("form-sample").onsubmit = async (ev) => {
       ev.preventDefault();
       const fd = new FormData(ev.target);

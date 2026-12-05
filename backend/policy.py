@@ -24,6 +24,23 @@ def assert_shift_batched(shift: dict) -> None:
         raise PolicyError("压砖机次未结批，禁止出具正式热值证")
 
 
+def assert_shift_stamped(shift: dict) -> None:
+    """合格章未盖前，兆焦正式栏禁止任何写入（含草稿预填灌入）。"""
+    if not shift.get("stamped"):
+        raise PolicyError("压砖机次未盖合格章，禁止正式热值出证与兆焦正式栏写入")
+
+
+def assert_mj_draft_open(shift: dict) -> None:
+    """草稿兆焦袋只接受未盖章机次的预填。"""
+    if shift.get("stamped"):
+        raise PolicyError("合格章已盖，兆焦正式栏已灌入，禁止再写草稿兆焦袋")
+
+
+def assert_shadow_cert(cert: dict) -> None:
+    if cert.get("is_shadow") or cert.get("status") != "影子":
+        raise PolicyError("未盖章机次只允许影子热值试算，禁止正式证")
+
+
 def assert_formal_cert(cert: dict) -> None:
     if cert.get("is_shadow") or cert.get("status") != "正式":
         raise PolicyError("须绑定正式合格热值证方可发运扣垛吨")
@@ -64,12 +81,16 @@ def handbook_blocks() -> list[dict]:
             "body": "压砖机次结批戳记后，才允许出正式热值证。影子证仅供试算，不得用于垛入库或发运。",
         },
         {
+            "title": "合格章与兆焦栏",
+            "body": "合格章未盖前，兆焦正式栏拒绝任何预填；预填只进草稿兆焦袋。盖章事件与正式栏灌入同事务，盖章后原子灌入，未盖章禁止改正式兆焦。",
+        },
+        {
             "title": "垛码发运",
             "body": "垛入库须绑合格正式热值证。发运扣吨同时减少垛余吨与发运配额，禁止无证扣吨。",
         },
         {
             "title": "争用",
-            "body": "同一机次的结批与热值写口互斥。落败工班只记痕迹，不得覆盖正式证。",
+            "body": "同一机次的结批与热值写口互斥；盖章与兆焦预填共用「盖章兆焦锁」。落败工班只记痕迹，不得覆盖正式证。",
         },
     ]
     return base + list(HANDBOOK_APPEND)

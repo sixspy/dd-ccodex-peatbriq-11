@@ -135,6 +135,12 @@ def test_full_happy_path(client, auth):
     assert batch.status_code == 200, batch.text
     assert batch.json()["batched"] == 1
 
+    # 结批后须盖合格章，草稿兆焦袋才原子灌入正式兆焦栏。
+    stamp = client.post(f"/api/shifts/{shift_id}/stamp", headers=auth)
+    assert stamp.status_code == 200, stamp.text
+    assert stamp.json()["stamped"] is True
+    assert stamp.json()["promoted_drafts"] >= 1
+
     cert = client.post(
         "/api/certs",
         headers=auth,
